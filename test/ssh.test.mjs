@@ -56,7 +56,7 @@ after(async () => {
 beforeEach(() => { passwordsSeen.length = 0; commandsSeen.length = 0; });
 
 async function mcp(env) {
-  const c = await startServer(null, env);
+  const c = await startServer(null, { OVH_ENABLE_SSH: "true", ...env });
   clients.push(c);
   return (name, args) => c.callTool({ name, arguments: args });
 }
@@ -115,7 +115,7 @@ test("ovh_ssh_check failure is an error", async () => {
 });
 
 test("SSH tools take no private key path from the model", async () => {
-  const c = await startServer(null, {});
+  const c = await startServer(null, { OVH_ENABLE_SSH: "true" });
   clients.push(c);
   const { tools } = await c.listTools();
   for (const n of ["ovh_ssh_exec", "ovh_ssh_check"]) {

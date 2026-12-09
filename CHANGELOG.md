@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking
+- SSH tools (`ovh_ssh_exec`, `ovh_ssh_check`) are registered only with `OVH_ENABLE_SSH=true`.
+
+### Added
+- Email domain tools: `ovh_email_domain_list`, `ovh_email_domain_info`, `ovh_email_accounts`, `ovh_email_redirections`, `ovh_email_redirection_create`, `ovh_email_redirection_delete`, `ovh_email_dkim`, `ovh_email_dkim_enable`, `ovh_email_dkim_disable`.
+- Domain tools: `ovh_domain_service_info` (expiration, renewal), `ovh_domain_zone_export` (BIND export).
+- `npm run check:contract` also validates against `email/domain.json` and `email/mxplan.json`.
+- `npm run test:coverage` (c8, source maps) and `npm run sonar` (SonarQube scan in Docker).
+
+### Security
+- zod raised to 4.6.7 (GHSA-mrhx-c7xc-m3w5, memory exhaustion on oversized collections).
+
 ## [3.0.0] - 2026-10-07
 
 ### Breaking

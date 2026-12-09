@@ -31,16 +31,19 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "tsc && node --test",
-    "check:contract": "tsc && node scripts/check-contract.mjs"
+    "check:contract": "tsc && node scripts/check-contract.mjs",
+    "test:coverage": "tsc && c8 --reporter=lcov --reporter=text-summary --exclude-after-remap --include 'src/**' node --test",
+    "sonar": "bash scripts/sonar.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
     "ssh2": "^1.17.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",
     "@types/ssh2": "^1.15.6",
+    "c8": "^12.0.0",
     "typescript": "^7.0.2"
   }
 }

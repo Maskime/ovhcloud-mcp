@@ -9,16 +9,16 @@ import { startFakeOvh, startServer, apiCalls, VPS, ZONE } from "../test/fake-ovh
 
 const CACHE = path.resolve(".spec-cache");
 const SPEC_BASE = "https://eu.api.ovh.com/v1/";
-const APIS = ["vps", "domain", "me", "services"];
+const APIS = ["vps", "domain", "me", "services", "email/domain", "email/mxplan"];
 // SSH tools do not call the OVH API, explorer tools only read schemas, ovh_api_raw sends whatever it is given.
 const SKIP = new Set(["ovh_ssh_exec", "ovh_ssh_check", "ovh_api_catalog", "ovh_api_search", "ovh_api_endpoint_detail", "ovh_api_raw"]);
-const SAMPLES = { serviceName: VPS, zone: ZONE, billId: "CZ0001", recordId: 11, diskId: 7, fieldType: "A", subDomain: "www", target: "192.0.2.10", from: "2026-01-01", to: "2026-12-31" };
+const SAMPLES = { serviceName: VPS, zone: ZONE, billId: "CZ0001", recordId: 11, diskId: 7, fieldType: "A", subDomain: "www", target: "192.0.2.10", from: "2026-01-01", to: "2026-12-31", domain: ZONE, id: "R1", fromAddress: `info@${ZONE}`, toAddress: "owner@example.net" };
 
 async function loadSpecs() {
   fs.mkdirSync(CACHE, { recursive: true });
   const specs = {};
   for (const api of APIS) {
-    const file = path.join(CACHE, `${api}.json`);
+    const file = path.join(CACHE, `${api.replaceAll("/", "_")}.json`);
     if (!fs.existsSync(file)) {
       const resp = await fetch(`${SPEC_BASE}${api}.json`);
       if (!resp.ok) throw new Error(`Cannot download ${api}.json: HTTP ${resp.status}`);
@@ -52,7 +52,9 @@ function checkValue(spec, dataType, value, label) {
 
 function validate(specs, req) {
   const segs = req.path.split("/").slice(1).map(decodeURIComponent);
-  const spec = specs[segs[0]];
+  // Longest API prefix wins: /email/domain/... is described by email/domain.json.
+  const apiName = Object.keys(specs).sort((a, b) => b.length - a.length).find((a) => segs.slice(0, a.split("/").length).join("/") === a);
+  const spec = specs[apiName];
   if (!spec) return [`no schema loaded for /${segs[0]}`];
   // Prefer the template with the most literal segments, e.g. /domain/zone over /domain/{serviceName}.
   const candidates = spec.apis

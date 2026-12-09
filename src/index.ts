@@ -9,6 +9,7 @@ import { registerAccountTools } from "./tools/account.js";
 import { registerExplorerTools } from "./tools/explorer.js";
 import { registerSshTools } from "./tools/ssh.js";
 import { registerRawTools } from "./tools/raw.js";
+import { registerEmailTools } from "./tools/email.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8"));
 
@@ -60,9 +61,11 @@ const server = new McpServer({ name: "ovhcloud", version: pkg.version });
 
 registerVpsTools(server, client);
 registerDomainTools(server, client);
+registerEmailTools(server, client);
 registerAccountTools(server, client);
 registerExplorerTools(server, client);
 registerRawTools(server, client, env("OVH_ALLOW_RAW_WRITES") === "true");
-registerSshTools(server);
+// SSH tools run commands on remote hosts: opt-in only.
+if (env("OVH_ENABLE_SSH") === "true") registerSshTools(server);
 
 await server.connect(new StdioServerTransport());
