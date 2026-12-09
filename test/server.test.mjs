@@ -23,20 +23,97 @@ const call = (name, args = {}) => client.callTool({ name, arguments: args });
 const text = (r) => r.content.map((c) => c.text).join("\n");
 const ok = (r) => assert.ok(!r.isError, text(r));
 
-test("registers 27 tools, each with annotations", async () => {
+test("registers 36 tools by default, each with annotations, SSH left out", async () => {
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 27);
+  assert.equal(tools.length, 36);
+  assert.ok(!tools.some((t) => t.name.startsWith("ovh_ssh_")), "SSH tools must be opt-in");
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
   for (const t of tools) assert.ok(t.annotations, `${t.name} has no annotations`);
-  for (const n of ["ovh_vps_list", "ovh_vps_info", "ovh_services", "ovh_invoices", "ovh_api_search", "ovh_domain_dns_records"]) {
+  for (const n of ["ovh_vps_list", "ovh_vps_info", "ovh_services", "ovh_invoices", "ovh_api_search", "ovh_domain_dns_records", "ovh_domain_service_info", "ovh_domain_zone_export", "ovh_email_domain_list", "ovh_email_domain_info", "ovh_email_accounts", "ovh_email_redirections", "ovh_email_dkim"]) {
     assert.equal(byName[n].annotations.readOnlyHint, true, n);
   }
-  for (const n of ["ovh_vps_reboot", "ovh_vps_stop", "ovh_domain_dns_delete", "ovh_domain_dns_update", "ovh_api_raw", "ovh_ssh_exec"]) {
+  for (const n of ["ovh_vps_reboot", "ovh_vps_stop", "ovh_domain_dns_delete", "ovh_domain_dns_update", "ovh_api_raw", "ovh_email_redirection_delete", "ovh_email_dkim_disable"]) {
     assert.equal(byName[n].annotations.destructiveHint, true, n);
   }
   assert.equal(byName.ovh_domain_dns_create.annotations.destructiveHint, false);
   assert.equal(byName.ovh_api_raw.annotations.openWorldHint, true);
-  assert.equal(byName.ovh_ssh_exec.annotations.openWorldHint, true);
+  assert.equal(byName.ovh_email_redirection_create.annotations.destructiveHint, false);
+  assert.equal(byName.ovh_email_dkim_enable.annotations.destructiveHint, false);
+});
+
+test("OVH_ENABLE_SSH=true adds the two SSH tools", async () => {
+  const withSsh = await startServer(fake, { OVH_ENABLE_SSH: "true" });
+  try {
+    const { tools } = await withSsh.listTools();
+    assert.equal(tools.length, 38);
+    const exec = tools.find((t) => t.name === "ovh_ssh_exec");
+    assert.equal(exec.annotations.destructiveHint, true);
+    assert.equal(exec.annotations.openWorldHint, true);
+  } finally {
+    await withSsh.close();
+  }
+});
+
+test("domain service info and zone export send the documented reads", async () => {
+  const info = await call("ovh_domain_service_info", { domain: ZONE });
+  ok(info);
+  assert.match(text(info), /Expiration: 2027-01-01/);
+  assert.match(text(info), /Automatic renewal: true/);
+  const exp = await call("ovh_domain_zone_export", { zone: ZONE });
+  ok(exp);
+  assert.match(text(exp), /IN MX 1 mx1\.example\.net\./);
+  assert.deepEqual(apiCalls(fake).map((c) => `${c.method} ${c.path}`), [`GET /domain/${ZONE}/serviceInfos`, `GET /domain/zone/${ZONE}/export`]);
+});
+
+test("email read tools send the documented requests", async () => {
+  const list = await call("ovh_email_domain_list");
+  ok(list);
+  assert.match(text(list), new RegExp(`- ${ZONE}`));
+  const info = await call("ovh_email_domain_info", { domain: ZONE });
+  ok(info);
+  assert.match(text(info), /Offer: MX Plan 5/);
+  assert.match(text(info), /Accounts: 1 \/ 5/);
+  assert.match(text(info), /SPF valid: valid/);
+  const accounts = await call("ovh_email_accounts", { domain: ZONE });
+  ok(accounts);
+  assert.match(text(accounts), new RegExp(`contact@${ZONE}`));
+  assert.match(text(accounts), /5120 MB/);
+  const redirections = await call("ovh_email_redirections", { domain: ZONE, fromAddress: `info@${ZONE}` });
+  ok(redirections);
+  assert.match(text(redirections), /owner@example\.net/);
+  const dkim = await call("ovh_email_dkim", { domain: ZONE });
+  ok(dkim);
+  assert.match(text(dkim), /Status: enabled/);
+  assert.match(text(dkim), /\*\*ovhmo-selector-1\*\* \(set\)/);
+  const calls = apiCalls(fake);
+  assert.ok(calls.every((c) => c.method === "GET"));
+  assert.deepEqual(calls.find((c) => c.path === `/email/domain/${ZONE}/redirection`).query, { from: `info@${ZONE}` });
+});
+
+test("ovh_email_domain_list survives a token without /email/mxplan rights", async () => {
+  fake.override = (req) => (req.rawPath === "/email/mxplan" ? { status: 403, body: { message: "forbidden" } } : undefined);
+  const r = await call("ovh_email_domain_list");
+  ok(r);
+  assert.match(text(r), /not readable \(HTTP 403\)/);
+});
+
+test("email write tools send the documented requests", async () => {
+  ok(await call("ovh_email_redirection_create", { domain: ZONE, fromAddress: `dmarc@${ZONE}`, toAddress: "owner@example.net" }));
+  ok(await call("ovh_email_redirection_delete", { domain: ZONE, id: "R1" }));
+  ok(await call("ovh_email_dkim_enable", { domain: ZONE }));
+  ok(await call("ovh_email_dkim_disable", { domain: ZONE }));
+  assert.deepEqual(apiCalls(fake).map((c) => [`${c.method} ${c.path}`, c.body]), [
+    [`POST /email/domain/${ZONE}/redirection`, { from: `dmarc@${ZONE}`, to: "owner@example.net", localCopy: false }],
+    [`DELETE /email/domain/${ZONE}/redirection/R1`, undefined],
+    [`PUT /email/domain/${ZONE}/dkim/enable`, undefined],
+    [`PUT /email/domain/${ZONE}/dkim/disable`, undefined],
+  ]);
+});
+
+test("ovh_email_redirection_create rejects a malformed address before calling OVH", async () => {
+  const r = await call("ovh_email_redirection_create", { domain: ZONE, fromAddress: "not-an-address", toAddress: "owner@example.net" });
+  assert.ok(r.isError);
+  assert.equal(apiCalls(fake).length, 0);
 });
 
 test("ovh_vps_list reads model.memory for RAM", async () => {

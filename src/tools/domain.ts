@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { OvhClient } from "../ovh-client.js";
 import { apiPath, errorResult, READ_ONLY, textResult } from "./utils.js";
+import type { ServiceInfos } from "./email.js";
 
 const zoneParam = z.string().describe("DNS zone (domain name, e.g. example.com)");
 
@@ -179,6 +180,46 @@ export function registerDomainTools(server: McpServer, ovh: OvhClient) {
         return errorResult(err, "ovh_domain_dns_record_detail");
       }
       return refreshAfter(zone, `Record #${recordId} deleted.`);
+    },
+  );
+
+  server.registerTool(
+    "ovh_domain_service_info",
+    {
+      description: "Domain name service: state, creation, expiration and renewal settings",
+      inputSchema: { domain: z.string().describe("Domain name, as listed by ovh_domain_list") },
+      annotations: READ_ONLY,
+    },
+    async ({ domain }) => {
+      try {
+        const s = await ovh.get<ServiceInfos>(apiPath`/domain/${domain}/serviceInfos`);
+        const renew = s.renew;
+        const lines = [
+          `# Domain service: ${domain}`,
+          `- State: ${s.status ?? "n/a"}`,
+          `- Created: ${s.creation ?? "n/a"}`,
+          `- Expiration: ${s.expiration ?? "n/a"}`,
+          `- Automatic renewal: ${renew ? String(renew.automatic) : "n/a"}`,
+          `- Delete at expiration: ${renew ? String(renew.deleteAtExpiration) : "n/a"}`,
+          `- Renewal period: ${renew?.period ?? "n/a"}`,
+        ];
+        return textResult(lines.join("\n"));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "ovh_domain_zone_export",
+    { description: "Export a whole DNS zone in BIND format", inputSchema: { zone: zoneParam }, annotations: READ_ONLY },
+    async ({ zone }) => {
+      try {
+        const bind = await ovh.get<string>(apiPath`/domain/zone/${zone}/export`);
+        return textResult(`# Zone export: ${zone}\n\`\`\`\n${bind}\n\`\`\``);
+      } catch (err) {
+        return errorResult(err);
+      }
     },
   );
 
