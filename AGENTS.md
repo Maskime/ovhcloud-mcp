@@ -1,6 +1,6 @@
 # AGENTS.md
 
-MCP server for the OVHcloud API (VPS, domains and DNS, billing, API explorer, raw calls) plus SSH command execution. TypeScript, Node 22+, stdio transport. Layout and design: [ARCHITECTURE.md](ARCHITECTURE.md).
+MCP server for the OVHcloud API (VPS, domains and DNS, email domains, billing, API explorer, raw calls) plus opt-in SSH command execution (`OVH_ENABLE_SSH=true`). TypeScript, Node 22+, stdio transport. Layout and design: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Commands
 

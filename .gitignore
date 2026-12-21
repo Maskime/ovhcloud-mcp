@@ -6,3 +6,6 @@ dist/
 .env
 .env.*
 .spec-cache/
+coverage/
+.scannerwork/
+.nyc_output/

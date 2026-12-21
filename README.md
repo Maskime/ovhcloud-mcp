@@ -4,9 +4,9 @@
 ![Node.js Version](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-blue)
 
-MCP server for [OVHcloud](https://www.ovhcloud.com). Manage VPS, domains, DNS, billing, and execute SSH commands from any MCP-compatible client.
+MCP server for [OVHcloud](https://www.ovhcloud.com). Manage VPS, domains, DNS, email domains (mailboxes, redirections, DKIM), billing, and optionally execute SSH commands from any MCP-compatible client.
 
-27 tools, plus search over OVH's published API schemas and a raw API call for anything not covered.
+36 tools (38 with SSH enabled), plus search over OVH's published API schemas and a raw API call for anything not covered.
 
 ## Requirements
 
@@ -115,8 +115,9 @@ OAuth2 gets its access token the same way as [go-ovh](https://github.com/ovh/go-
 |----------|-------------|
 | `OVH_ALLOW_RAW_WRITES` | `true` lets `ovh_api_raw` send POST, PUT and DELETE. Unset: GET only |
 | `OVH_TIMEOUT_MS` | HTTP timeout per request (default 30000) |
+| `OVH_ENABLE_SSH` | `true` registers the SSH tools. Unset: no SSH tool is exposed |
 
-**SSH** (optional):
+**SSH** (optional, only with `OVH_ENABLE_SSH=true`):
 
 | Variable | Description |
 |----------|-------------|
@@ -159,6 +160,22 @@ OVH's public API schema has no VPS CPU or network statistics, so `ovh_vps_monito
 | `ovh_domain_dns_update` | Update DNS record, then refresh the zone |
 | `ovh_domain_dns_delete` | Delete DNS record, then refresh the zone |
 | `ovh_domain_dns_refresh` | Force zone refresh |
+| `ovh_domain_service_info` | Domain name state, expiration and renewal settings |
+| `ovh_domain_zone_export` | Whole zone in BIND format |
+
+### Email domains
+
+| Tool | Description |
+|------|-------------|
+| `ovh_email_domain_list` | Email domains (`/email/domain`) and MX Plan services (`/email/mxplan`) |
+| `ovh_email_domain_info` | Offer, status, MX/SPF diagnosis, usage against quotas, expiration and renewal |
+| `ovh_email_accounts` | Mailboxes with size, state and last login (never passwords) |
+| `ovh_email_redirections` | Redirections, optionally filtered by source or destination |
+| `ovh_email_redirection_create` | Create a redirection (asynchronous) |
+| `ovh_email_redirection_delete` | Delete a redirection (asynchronous) |
+| `ovh_email_dkim` | DKIM status, active selector, selectors with their CNAME and DNS state |
+| `ovh_email_dkim_enable` | Enable DKIM (asynchronous) |
+| `ovh_email_dkim_disable` | Disable DKIM (asynchronous) |
 
 ### Account & Billing
 
@@ -180,6 +197,8 @@ Discover and inspect any OVH API endpoint without writing code.
 | `ovh_api_endpoint_detail` | Parameters, types, and descriptions for any endpoint |
 
 ### SSH
+
+Registered only with `OVH_ENABLE_SSH=true`.
 
 | Tool | Description |
 |------|-------------|
@@ -209,6 +228,7 @@ Multi-stage build, runs as non-root `node` user.
 
 - API paths are checked before every request: `..`, `?`, `#` and `\` are rejected, also when percent-encoded; tool parameters are encoded as single path segments
 - `ovh_api_raw` is read-only unless `OVH_ALLOW_RAW_WRITES=true`
+- SSH tools are off unless `OVH_ENABLE_SSH=true`
 - SSH env credentials are sent only to `SSH_HOST`; `SSH_HOST_KEY` pins its host key
 - A write that times out is reported as "outcome unknown" and never retried
 - Every tool carries MCP annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`)
@@ -221,6 +241,8 @@ Multi-stage build, runs as non-root `node` user.
 ```bash
 npm test                 # build + node:test suite against a fake OVH API and SSH server
 npm run check:contract   # validate every tool request against OVH's published API schemas
+npm run test:coverage    # tests with c8 coverage remapped to src/*.ts (coverage/lcov.info)
+npm run sonar            # coverage + SonarQube scan in Docker (SONAR_HOST_URL / SONAR_TOKEN, or ~/.config/sonar/{host,token})
 ```
 
 No OVH credentials are needed for either. Layout and design: [ARCHITECTURE.md](ARCHITECTURE.md).

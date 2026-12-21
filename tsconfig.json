@@ -10,7 +10,7 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "declaration": false,
-    "sourceMap": false,
+    "sourceMap": true,
     "types": ["node"]
   },
   "include": ["src/**/*"]
